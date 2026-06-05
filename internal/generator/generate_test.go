@@ -95,3 +95,25 @@ func TestOverrideMinMaxInt(t *testing.T) {
 		t.Errorf("qty = %d, want in [5,10]", got)
 	}
 }
+
+func TestOverrideInvalidFakerFallsThrough(t *testing.T) {
+	ir := &schema.IR{Root: &schema.Field{Kind: schema.KindObject,
+		Children: []*schema.Field{{Name: "city", Kind: schema.KindString}}}}
+	ov := map[string]config.FieldRule{"city": {Faker: "notarealstrategy"}}
+	v, _ := New(1).Generate(ir, ov)
+	got := v.(map[string]any)["city"].(string)
+	if got == "{notarealstrategy}" || got == "notarealstrategy" {
+		t.Errorf("invalid faker tag leaked into output: %q (should fall through to inference/type default)", got)
+	}
+}
+
+func TestOverrideValidFakerApplied(t *testing.T) {
+	ir := &schema.IR{Root: &schema.Field{Kind: schema.KindObject,
+		Children: []*schema.Field{{Name: "x", Kind: schema.KindString}}}}
+	ov := map[string]config.FieldRule{"x": {Faker: "email"}}
+	v, _ := New(1).Generate(ir, ov)
+	got := v.(map[string]any)["x"].(string)
+	if !strings.Contains(got, "@") {
+		t.Errorf("valid faker:email should produce an email, got %q", got)
+	}
+}

@@ -81,7 +81,8 @@ func (g *Generator) applyRule(f *schema.Field, r config.FieldRule) (any, bool) {
 	case len(r.OneOf) > 0:
 		return r.OneOf[g.faker.IntRange(0, len(r.OneOf)-1)], true
 	case r.Faker != "":
-		if v, err := g.faker.Generate("{" + r.Faker + "}"); err == nil {
+		pattern := "{" + r.Faker + "}"
+		if v, err := g.faker.Generate(pattern); err == nil && v != pattern {
 			return v, true
 		}
 		return nil, false
