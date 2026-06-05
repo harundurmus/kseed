@@ -4,6 +4,7 @@ package runner
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/harundurmus/kseed/internal/config"
@@ -18,9 +19,12 @@ import (
 )
 
 type Runner struct {
-	sink sink.Sink
-	reg  Registry // nil-able; used by avro/protobuf in a later milestone
-	seed uint64
+	sink      sink.Sink
+	reg       Registry // nil-able; used by avro/protobuf in a later milestone
+	seed      uint64
+	maxErrors int
+	dryRun    bool
+	out       io.Writer // dry-run destination; defaults to os.Stdout
 }
 
 // Registry is the subset of the schema-registry client the runner needs.
@@ -40,8 +44,11 @@ type Result struct {
 func (r Result) Err() error { return r.lastErr }
 
 func New(s sink.Sink, reg Registry, seed uint64) *Runner {
-	return &Runner{sink: s, reg: reg, seed: seed}
+	return &Runner{sink: s, reg: reg, seed: seed, out: os.Stdout}
 }
+
+func (r *Runner) WithMaxErrors(n int) *Runner { r.maxErrors = n; return r }
+func (r *Runner) WithDryRun(v bool) *Runner   { r.dryRun = v; return r }
 
 func encoderFor(format string) (encoders.Encoder, error) {
 	switch format {
@@ -109,8 +116,17 @@ func (r *Runner) RunTopic(ctx context.Context, t config.Topic) (Result, error) {
 		if err != nil {
 			return res, fmt.Errorf("render key for topic %s: %w", t.Name, err)
 		}
+		if r.dryRun {
+			fmt.Fprintf(r.out, "%s\t%s\t%s\n", t.Name, key, bytes)
+			res.Produced++
+			continue
+		}
 		if err := r.sink.Produce(ctx, t.Name, key, bytes); err != nil {
-			return res, fmt.Errorf("produce to topic %s: %w", t.Name, err)
+			res.Errors++
+			if res.Errors > r.maxErrors {
+				return res, fmt.Errorf("produce to topic %s: %w", t.Name, err)
+			}
+			continue
 		}
 		res.Produced++
 	}

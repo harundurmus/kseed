@@ -17,6 +17,10 @@ func main() {
 	root.AddCommand(cli.ValidateCommand())
 	if err := root.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		code := 1
+		if c, ok := err.(cli.Coder); ok {
+			code = c.Code()
+		}
+		os.Exit(code)
 	}
 }

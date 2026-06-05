@@ -14,6 +14,8 @@ import (
 
 func SeedCommand() *cobra.Command {
 	var seed uint64
+	var dryRun bool
+	var maxErrors int
 	cmd := &cobra.Command{
 		Use:   "seed <file>",
 		Short: "Generate fake data from seed.yaml and produce it to Kafka",
@@ -32,7 +34,7 @@ func SeedCommand() *cobra.Command {
 			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 			defer stop()
 
-			r := runner.New(s, nil, seed)
+			r := runner.New(s, nil, seed).WithDryRun(dryRun).WithMaxErrors(maxErrors)
 			results := r.RunAll(ctx, cfg.Topics)
 
 			failed := false
@@ -45,11 +47,13 @@ func SeedCommand() *cobra.Command {
 				fmt.Printf("✓ %s: %d/%d produced\n", res.Topic, res.Produced, cfg.Topics[i].Count)
 			}
 			if failed {
-				return fmt.Errorf("one or more topics failed")
+				return &exitError{code: 2, msg: "one or more topics failed"}
 			}
 			return nil
 		},
 	}
 	cmd.Flags().Uint64Var(&seed, "seed", 1, "deterministic generation seed")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "print generated messages instead of producing")
+	cmd.Flags().IntVar(&maxErrors, "max-errors", 0, "max per-message errors tolerated before aborting a topic")
 	return cmd
 }
