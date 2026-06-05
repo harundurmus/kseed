@@ -3,6 +3,8 @@ package cli
 import (
 	"context"
 	"fmt"
+	"os"
+	"os/signal"
 
 	"github.com/harundurmus/kseed/internal/config"
 	"github.com/harundurmus/kseed/internal/runner"
@@ -27,14 +29,23 @@ func SeedCommand() *cobra.Command {
 			}
 			defer s.Close()
 
+			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+			defer stop()
+
 			r := runner.New(s, nil, seed)
-			ctx := context.Background()
-			for _, t := range cfg.Topics {
-				res, err := r.RunTopic(ctx, t)
-				if err != nil {
-					return err
+			results := r.RunAll(ctx, cfg.Topics)
+
+			failed := false
+			for i, res := range results {
+				if res.Err() != nil {
+					failed = true
+					fmt.Fprintf(os.Stderr, "✗ %s: %v\n", res.Topic, res.Err())
+					continue
 				}
-				fmt.Printf("✓ %s: %d/%d produced\n", res.Topic, res.Produced, t.Count)
+				fmt.Printf("✓ %s: %d/%d produced\n", res.Topic, res.Produced, cfg.Topics[i].Count)
+			}
+			if failed {
+				return fmt.Errorf("one or more topics failed")
 			}
 			return nil
 		},
