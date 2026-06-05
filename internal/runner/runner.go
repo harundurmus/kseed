@@ -1,0 +1,96 @@
+// Package runner orchestrates a seeding run: schema -> generate -> encode -> produce.
+package runner
+
+import (
+	"context"
+	"fmt"
+	"os"
+
+	"github.com/harundurmus/kseed/internal/config"
+	"github.com/harundurmus/kseed/internal/encoders"
+	"github.com/harundurmus/kseed/internal/encoders/jsonenc"
+	"github.com/harundurmus/kseed/internal/generator"
+	"github.com/harundurmus/kseed/internal/schema"
+	"github.com/harundurmus/kseed/internal/sink"
+
+	// register parsers via init()
+	_ "github.com/harundurmus/kseed/internal/parsers/jsonsample"
+)
+
+type Runner struct {
+	sink sink.Sink
+	reg  Registry // nil-able; used by avro/protobuf in a later milestone
+	seed uint64
+}
+
+// Registry is the subset of the schema-registry client the runner needs.
+// Defined as an interface so M1 can pass nil and tests stay broker-free.
+type Registry interface {
+	Register(ctx context.Context, subject string, schemaText string) (int, error)
+}
+
+type Result struct {
+	Topic    string
+	Produced int
+	Errors   int
+}
+
+func New(s sink.Sink, reg Registry, seed uint64) *Runner {
+	return &Runner{sink: s, reg: reg, seed: seed}
+}
+
+func encoderFor(format string) (encoders.Encoder, error) {
+	switch format {
+	case "json", "json-schema":
+		return jsonenc.Encoder{}, nil
+	default:
+		return nil, fmt.Errorf("no encoder for format %q (added in a later milestone)", format)
+	}
+}
+
+func (r *Runner) RunTopic(ctx context.Context, t config.Topic) (Result, error) {
+	res := Result{Topic: t.Name}
+
+	raw, err := os.ReadFile(t.Schema)
+	if err != nil {
+		return res, fmt.Errorf("read schema %s: %w", t.Schema, err)
+	}
+	parser, ok := schema.ParserFor(t.Format)
+	if !ok {
+		return res, fmt.Errorf("unknown format %q", t.Format)
+	}
+	ir, err := parser.Parse(raw)
+	if err != nil {
+		return res, fmt.Errorf("parse schema for topic %s: %w", t.Name, err)
+	}
+	enc, err := encoderFor(t.Format)
+	if err != nil {
+		return res, err
+	}
+
+	if t.Create {
+		if err := r.sink.EnsureTopic(ctx, t.Name, t.Partitions); err != nil {
+			return res, err
+		}
+	}
+
+	gen := generator.New(r.seed)
+	for i := 0; i < t.Count; i++ {
+		if err := ctx.Err(); err != nil {
+			break
+		}
+		val, err := gen.Generate(ir, t.Fields)
+		if err != nil {
+			return res, fmt.Errorf("generate for topic %s: %w", t.Name, err)
+		}
+		bytes, err := enc.Encode(val, ir, 0)
+		if err != nil {
+			return res, fmt.Errorf("encode for topic %s: %w", t.Name, err)
+		}
+		if err := r.sink.Produce(ctx, t.Name, nil, bytes); err != nil {
+			return res, fmt.Errorf("produce to topic %s: %w", t.Name, err)
+		}
+		res.Produced++
+	}
+	return res, r.sink.Flush(ctx)
+}

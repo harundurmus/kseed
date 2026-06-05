@@ -1,0 +1,59 @@
+package runner
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+
+	"github.com/harundurmus/kseed/internal/config"
+)
+
+type fakeSink struct {
+	mu      sync.Mutex
+	records [][]byte
+	topics  []string
+}
+
+func (f *fakeSink) EnsureTopic(_ context.Context, t string, _ int) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.topics = append(f.topics, t)
+	return nil
+}
+func (f *fakeSink) Produce(_ context.Context, _ string, _, v []byte) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.records = append(f.records, v)
+	return nil
+}
+func (f *fakeSink) Flush(context.Context) error { return nil }
+func (f *fakeSink) Close()                       {}
+
+func TestRunTopicProducesCount(t *testing.T) {
+	dir := t.TempDir()
+	schemaPath := filepath.Join(dir, "order.json")
+	if err := os.WriteFile(schemaPath, []byte(`{"id":1,"name":"x"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	topic := config.Topic{
+		Name: "orders", Format: "json", Schema: schemaPath,
+		Create: true, Partitions: 1, Count: 5,
+	}
+	fs := &fakeSink{}
+	r := New(fs, nil, 1)
+	res, err := r.RunTopic(context.Background(), topic)
+	if err != nil {
+		t.Fatalf("RunTopic error: %v", err)
+	}
+	if res.Produced != 5 {
+		t.Errorf("produced = %d, want 5", res.Produced)
+	}
+	if len(fs.records) != 5 {
+		t.Errorf("sink got %d records, want 5", len(fs.records))
+	}
+	if len(fs.topics) != 1 || fs.topics[0] != "orders" {
+		t.Errorf("EnsureTopic not called correctly: %v", fs.topics)
+	}
+}
