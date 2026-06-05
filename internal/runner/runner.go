@@ -28,10 +28,10 @@ type Runner struct {
 	out       io.Writer // dry-run destination; defaults to os.Stdout
 }
 
-// Registry is the subset of the schema-registry client the runner needs.
-// Defined as an interface so M1 can pass nil and tests stay broker-free.
+// Registry registers a schema and returns its wire-format ID. Implemented by
+// internal/registry.Client (adapted in the seed command).
 type Registry interface {
-	Register(ctx context.Context, subject string, schemaText string) (int, error)
+	Register(ctx context.Context, subject, schemaText string, avro bool) (int, error)
 }
 
 type Result struct {
@@ -86,6 +86,18 @@ func (r *Runner) RunTopic(ctx context.Context, t config.Topic) (Result, error) {
 		}
 	}
 
+	schemaID := 0
+	if t.Format == "avro" || t.Format == "protobuf" {
+		if r.reg == nil {
+			return res, fmt.Errorf("topic %s: format %q requires a schema registry", t.Name, t.Format)
+		}
+		id, err := r.reg.Register(ctx, t.Name+"-value", string(raw), t.Format == "avro")
+		if err != nil {
+			return res, err
+		}
+		schemaID = id
+	}
+
 	gen := generator.New(r.seed)
 	kt, err := newKeyTemplate(t.Key)
 	if err != nil {
@@ -109,7 +121,7 @@ func (r *Runner) RunTopic(ctx context.Context, t config.Topic) (Result, error) {
 		if err != nil {
 			return res, fmt.Errorf("generate for topic %s: %w", t.Name, err)
 		}
-		bytes, err := enc.Encode(val, ir, 0)
+		bytes, err := enc.Encode(val, ir, schemaID)
 		if err != nil {
 			return res, fmt.Errorf("encode for topic %s: %w", t.Name, err)
 		}

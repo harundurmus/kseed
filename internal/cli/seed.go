@@ -7,6 +7,7 @@ import (
 	"os/signal"
 
 	"github.com/harundurmus/kseed/internal/config"
+	"github.com/harundurmus/kseed/internal/registry"
 	"github.com/harundurmus/kseed/internal/runner"
 	"github.com/harundurmus/kseed/internal/sink/kafka"
 	"github.com/spf13/cobra"
@@ -34,7 +35,15 @@ func SeedCommand() *cobra.Command {
 			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 			defer stop()
 
-			r := runner.New(s, nil, seed).WithDryRun(dryRun).WithMaxErrors(maxErrors)
+			var reg runner.Registry
+			if cfg.Registry.URL != "" {
+				rc, err := registry.New(cfg.Registry.URL)
+				if err != nil {
+					return err
+				}
+				reg = rc
+			}
+			r := runner.New(s, reg, seed).WithDryRun(dryRun).WithMaxErrors(maxErrors)
 			results := r.RunAll(ctx, cfg.Topics)
 
 			failed := false
