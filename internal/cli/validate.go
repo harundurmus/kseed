@@ -8,6 +8,7 @@ import (
 	"github.com/harundurmus/kseed/internal/schema"
 	"github.com/spf13/cobra"
 
+	_ "github.com/harundurmus/kseed/internal/parsers/avro"
 	_ "github.com/harundurmus/kseed/internal/parsers/jsonsample"
 	_ "github.com/harundurmus/kseed/internal/parsers/jsonschema"
 )
