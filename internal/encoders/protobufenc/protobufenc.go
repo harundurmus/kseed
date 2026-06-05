@@ -71,9 +71,21 @@ func (e *Encoder) Encode(value any, _ *schema.IR, schemaID int) ([]byte, error) 
 
 func toProtoValue(fd protoreflect.FieldDescriptor, v any) (protoreflect.Value, error) {
 	switch fd.Kind() {
-	case protoreflect.Int64Kind, protoreflect.Int32Kind, protoreflect.Sint64Kind, protoreflect.Sint32Kind:
+	case protoreflect.Int64Kind, protoreflect.Sint64Kind, protoreflect.Sfixed64Kind:
 		if n, ok := v.(int64); ok {
 			return protoreflect.ValueOfInt64(n), nil
+		}
+	case protoreflect.Int32Kind, protoreflect.Sint32Kind, protoreflect.Sfixed32Kind:
+		if n, ok := v.(int64); ok {
+			return protoreflect.ValueOfInt32(int32(n)), nil
+		}
+	case protoreflect.Uint64Kind, protoreflect.Fixed64Kind:
+		if n, ok := v.(int64); ok {
+			return protoreflect.ValueOfUint64(uint64(n)), nil
+		}
+	case protoreflect.Uint32Kind, protoreflect.Fixed32Kind:
+		if n, ok := v.(int64); ok {
+			return protoreflect.ValueOfUint32(uint32(n)), nil
 		}
 	case protoreflect.DoubleKind, protoreflect.FloatKind:
 		if f, ok := v.(float64); ok {

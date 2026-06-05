@@ -5,6 +5,22 @@ import (
 	"testing"
 )
 
+func TestEncodeAvroIntField(t *testing.T) {
+	const s = `{"type":"record","name":"R","fields":[{"name":"small","type":"int"},{"name":"big","type":"long"}]}`
+	enc, err := New(s)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	// generator supplies int64 for both
+	b, err := enc.Encode(map[string]any{"small": int64(7), "big": int64(8)}, nil, 1)
+	if err != nil {
+		t.Fatalf("Encode (avro int should be handled): %v", err)
+	}
+	if len(b) < 5 {
+		t.Fatalf("short output: %v", b)
+	}
+}
+
 const avroSchema = `{"type":"record","name":"Order","fields":[{"name":"id","type":"long"},{"name":"name","type":"string"}]}`
 
 func TestEncodeWireFormat(t *testing.T) {

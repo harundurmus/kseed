@@ -3,13 +3,30 @@ package runner
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
 	"testing"
 
 	"github.com/harundurmus/kseed/internal/config"
+	"github.com/harundurmus/kseed/internal/schema"
 )
+
+// errEncoder is a fake encoder that always fails, used to test max-errors behavior.
+type errEncoder struct{}
+
+func (errEncoder) Encode(_ any, _ *schema.IR, _ int) ([]byte, error) {
+	return nil, fmt.Errorf("injected encode error")
+}
+
+// countingRegistry records Register calls; used to assert dry-run skips the registry.
+type countingRegistry struct{ calls int }
+
+func (r *countingRegistry) Register(_ context.Context, _, _ string, _ bool) (int, error) {
+	r.calls++
+	return 1, nil
+}
 
 type fakeSink struct {
 	mu      sync.Mutex
@@ -131,5 +148,55 @@ func TestRunTopicInfiniteStopsOnCancel(t *testing.T) {
 	}
 	if res.Produced < 3 {
 		t.Errorf("produced = %d, expected at least 3 before cancel", res.Produced)
+	}
+}
+
+// TestEncodeErrorHonorsMaxErrors verifies that per-message encode errors are
+// counted and skipped (up to maxErrors) instead of aborting the topic immediately.
+func TestEncodeErrorHonorsMaxErrors(t *testing.T) {
+	dir := t.TempDir()
+	schemaPath := filepath.Join(dir, "s.json")
+	if err := os.WriteFile(schemaPath, []byte(`{"id":1}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	topic := config.Topic{Name: "t", Format: "json", Schema: schemaPath, Count: 5}
+	fs := &fakeSink{}
+	r := New(fs, nil, 1).WithMaxErrors(10)
+	r.encOverride = errEncoder{}
+	// All 5 encode attempts will fail; with maxErrors=10 the loop should
+	// complete without returning a fatal error (res.Errors == 5, no terminal err).
+	res, err := r.RunTopic(context.Background(), topic)
+	if err != nil {
+		t.Fatalf("RunTopic returned error when encode errors should be tolerated: %v", err)
+	}
+	if res.Errors != 5 {
+		t.Errorf("res.Errors = %d, want 5", res.Errors)
+	}
+	if res.Produced != 0 {
+		t.Errorf("produced = %d, want 0 (all messages failed encode)", res.Produced)
+	}
+}
+
+// TestDryRunSkipsRegistry verifies that --dry-run never calls the schema registry.
+func TestDryRunSkipsRegistry(t *testing.T) {
+	// Write an avro schema to a temp file.
+	dir := t.TempDir()
+	avroSchema := `{"type":"record","name":"Order","fields":[{"name":"id","type":"long"},{"name":"email","type":"string"}]}`
+	schemaPath := filepath.Join(dir, "order.avsc")
+	if err := os.WriteFile(schemaPath, []byte(avroSchema), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	topic := config.Topic{Name: "orders", Format: "avro", Schema: schemaPath, Count: 2}
+	fs := &fakeSink{}
+	reg := &countingRegistry{}
+	var buf bytes.Buffer
+	r := New(fs, reg, 1).WithDryRun(true)
+	r.out = &buf
+	_, err := r.RunTopic(context.Background(), topic)
+	if err != nil {
+		t.Fatalf("dry-run RunTopic error: %v", err)
+	}
+	if reg.calls != 0 {
+		t.Errorf("registry was called %d times during dry-run, want 0", reg.calls)
 	}
 }

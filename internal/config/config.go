@@ -37,17 +37,11 @@ type Topic struct {
 
 // FieldRule overrides the generator's inferred strategy for one field.
 type FieldRule struct {
-	Faker string      `yaml:"faker"` // gofakeit strategy name, e.g. "email", "price"
-	OneOf []string    `yaml:"oneof"` // pick uniformly from these values
-	Const string      `yaml:"const"` // fixed value
-	Min   *float64    `yaml:"min"`
-	Max   *float64    `yaml:"max"`
-	Count *CountRange `yaml:"count"` // array length / nested count
-}
-
-type CountRange struct {
-	Min int `yaml:"min"`
-	Max int `yaml:"max"`
+	Faker string   `yaml:"faker"` // gofakeit strategy name, e.g. "email", "price"
+	OneOf []string `yaml:"oneof"` // pick uniformly from these values
+	Const string   `yaml:"const"` // fixed value
+	Min   *float64 `yaml:"min"`
+	Max   *float64 `yaml:"max"`
 }
 
 func Load(path string) (*Config, error) {

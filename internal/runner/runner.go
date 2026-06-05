@@ -24,12 +24,13 @@ import (
 )
 
 type Runner struct {
-	sink      sink.Sink
-	reg       Registry // nil-able; used by avro/protobuf in a later milestone
-	seed      uint64
-	maxErrors int
-	dryRun    bool
-	out       io.Writer // dry-run destination; defaults to os.Stdout
+	sink        sink.Sink
+	reg         Registry // nil when no schema registry is configured
+	seed        uint64
+	maxErrors   int
+	dryRun      bool
+	out         io.Writer        // dry-run destination; defaults to os.Stdout
+	encOverride encoders.Encoder // non-nil overrides encoderFor; used in tests only
 }
 
 // Registry registers a schema and returns its wire-format ID. Implemented by
@@ -64,7 +65,7 @@ func encoderFor(format string, raw []byte, ir *schema.IR) (encoders.Encoder, err
 	case "protobuf":
 		return protobufenc.New(string(raw), ir.Root.Name)
 	default:
-		return nil, fmt.Errorf("no encoder for format %q (added in a later milestone)", format)
+		return nil, fmt.Errorf("no encoder for format %q", format)
 	}
 }
 
@@ -87,6 +88,9 @@ func (r *Runner) RunTopic(ctx context.Context, t config.Topic) (Result, error) {
 	if err != nil {
 		return res, err
 	}
+	if r.encOverride != nil {
+		enc = r.encOverride
+	}
 
 	if t.Create {
 		if err := r.sink.EnsureTopic(ctx, t.Name, t.Partitions); err != nil {
@@ -95,7 +99,7 @@ func (r *Runner) RunTopic(ctx context.Context, t config.Topic) (Result, error) {
 	}
 
 	schemaID := 0
-	if t.Format == "avro" || t.Format == "protobuf" {
+	if !r.dryRun && (t.Format == "avro" || t.Format == "protobuf") {
 		if r.reg == nil {
 			return res, fmt.Errorf("topic %s: format %q requires a schema registry", t.Name, t.Format)
 		}
@@ -127,11 +131,19 @@ func (r *Runner) RunTopic(ctx context.Context, t config.Topic) (Result, error) {
 		}
 		val, err := gen.Generate(ir, t.Fields)
 		if err != nil {
-			return res, fmt.Errorf("generate for topic %s: %w", t.Name, err)
+			res.Errors++
+			if res.Errors > r.maxErrors {
+				return res, fmt.Errorf("generate for topic %s: %w", t.Name, err)
+			}
+			continue
 		}
 		bytes, err := enc.Encode(val, ir, schemaID)
 		if err != nil {
-			return res, fmt.Errorf("encode for topic %s: %w", t.Name, err)
+			res.Errors++
+			if res.Errors > r.maxErrors {
+				return res, fmt.Errorf("encode for topic %s: %w", t.Name, err)
+			}
+			continue
 		}
 		key, err := kt.render(val)
 		if err != nil {
