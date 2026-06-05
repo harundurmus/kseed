@@ -1,0 +1,17 @@
+broker:
+  brokers: ["localhost:9092"]
+registry:
+  url: "http://localhost:8081"
+topics:
+  - name: orders
+    format: json
+    schema: ./order.json
+    create: true
+    partitions: 3
+    count: 1000
+    rate: "50/s"
+    key: "{{ .customerId }}"
+    fields:
+      status: { oneof: ["NEW", "PAID"] }
+      amount: { faker: price, min: 10, max: 5000 }
+      currency: { const: "TRY" }
