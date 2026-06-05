@@ -11,6 +11,7 @@ import (
 	"github.com/harundurmus/kseed/internal/encoders"
 	"github.com/harundurmus/kseed/internal/encoders/avroenc"
 	"github.com/harundurmus/kseed/internal/encoders/jsonenc"
+	"github.com/harundurmus/kseed/internal/encoders/protobufenc"
 	"github.com/harundurmus/kseed/internal/generator"
 	"github.com/harundurmus/kseed/internal/schema"
 	"github.com/harundurmus/kseed/internal/sink"
@@ -19,6 +20,7 @@ import (
 	_ "github.com/harundurmus/kseed/internal/parsers/avro"
 	_ "github.com/harundurmus/kseed/internal/parsers/jsonsample"
 	_ "github.com/harundurmus/kseed/internal/parsers/jsonschema"
+	_ "github.com/harundurmus/kseed/internal/parsers/protobuf"
 )
 
 type Runner struct {
@@ -53,12 +55,14 @@ func New(s sink.Sink, reg Registry, seed uint64) *Runner {
 func (r *Runner) WithMaxErrors(n int) *Runner { r.maxErrors = n; return r }
 func (r *Runner) WithDryRun(v bool) *Runner   { r.dryRun = v; return r }
 
-func encoderFor(format string, raw []byte) (encoders.Encoder, error) {
+func encoderFor(format string, raw []byte, ir *schema.IR) (encoders.Encoder, error) {
 	switch format {
 	case "json", "json-schema":
 		return jsonenc.Encoder{}, nil
 	case "avro":
 		return avroenc.New(string(raw))
+	case "protobuf":
+		return protobufenc.New(string(raw), ir.Root.Name)
 	default:
 		return nil, fmt.Errorf("no encoder for format %q (added in a later milestone)", format)
 	}
@@ -79,7 +83,7 @@ func (r *Runner) RunTopic(ctx context.Context, t config.Topic) (Result, error) {
 	if err != nil {
 		return res, fmt.Errorf("parse schema for topic %s: %w", t.Name, err)
 	}
-	enc, err := encoderFor(t.Format, raw)
+	enc, err := encoderFor(t.Format, raw, ir)
 	if err != nil {
 		return res, err
 	}

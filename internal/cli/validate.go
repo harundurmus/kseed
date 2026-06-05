@@ -11,6 +11,7 @@ import (
 	_ "github.com/harundurmus/kseed/internal/parsers/avro"
 	_ "github.com/harundurmus/kseed/internal/parsers/jsonsample"
 	_ "github.com/harundurmus/kseed/internal/parsers/jsonschema"
+	_ "github.com/harundurmus/kseed/internal/parsers/protobuf"
 )
 
 func ValidateCommand() *cobra.Command {
