@@ -16,4 +16,5 @@ require (
 	github.com/twmb/franz-go/pkg/kmsg v1.13.1 // indirect
 	github.com/twmb/franz-go/pkg/sr v1.7.0 // indirect
 	golang.org/x/crypto v0.51.0 // indirect
+	golang.org/x/time v0.15.0 // indirect
 )

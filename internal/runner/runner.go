@@ -79,9 +79,18 @@ func (r *Runner) RunTopic(ctx context.Context, t config.Topic) (Result, error) {
 	if err != nil {
 		return res, fmt.Errorf("topic %s key template: %w", t.Name, err)
 	}
+	limiter, err := parseRate(t.Rate)
+	if err != nil {
+		return res, err
+	}
 	for i := 0; i < t.Count; i++ {
 		if err := ctx.Err(); err != nil {
 			break
+		}
+		if limiter != nil {
+			if err := limiter.Wait(ctx); err != nil {
+				break
+			}
 		}
 		val, err := gen.Generate(ir, t.Fields)
 		if err != nil {
