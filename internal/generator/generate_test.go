@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/harundurmus/kseed/internal/config"
 	"github.com/harundurmus/kseed/internal/schema"
 )
 
@@ -59,5 +60,38 @@ func TestGenerateUsesInferenceForEmail(t *testing.T) {
 	got := v.(map[string]any)["email"].(string)
 	if !strings.Contains(got, "@") {
 		t.Errorf("email field = %q, expected an address with @", got)
+	}
+}
+
+func TestOverrideConst(t *testing.T) {
+	ir := &schema.IR{Root: &schema.Field{Kind: schema.KindObject,
+		Children: []*schema.Field{{Name: "currency", Kind: schema.KindString}}}}
+	ov := map[string]config.FieldRule{"currency": {Const: "TRY"}}
+	v, _ := New(1).Generate(ir, ov)
+	if v.(map[string]any)["currency"] != "TRY" {
+		t.Errorf("const override not applied: %v", v)
+	}
+}
+
+func TestOverrideOneOf(t *testing.T) {
+	ir := &schema.IR{Root: &schema.Field{Kind: schema.KindObject,
+		Children: []*schema.Field{{Name: "status", Kind: schema.KindString}}}}
+	ov := map[string]config.FieldRule{"status": {OneOf: []string{"NEW", "PAID"}}}
+	v, _ := New(1).Generate(ir, ov)
+	got := v.(map[string]any)["status"]
+	if got != "NEW" && got != "PAID" {
+		t.Errorf("oneof override produced %v, not in set", got)
+	}
+}
+
+func TestOverrideMinMaxInt(t *testing.T) {
+	ir := &schema.IR{Root: &schema.Field{Kind: schema.KindObject,
+		Children: []*schema.Field{{Name: "qty", Kind: schema.KindInt}}}}
+	min, max := 5.0, 10.0
+	ov := map[string]config.FieldRule{"qty": {Min: &min, Max: &max}}
+	v, _ := New(1).Generate(ir, ov)
+	got := v.(map[string]any)["qty"].(int64)
+	if got < 5 || got > 10 {
+		t.Errorf("qty = %d, want in [5,10]", got)
 	}
 }
