@@ -1,0 +1,7 @@
+broker: { brokers: ["localhost:9092"] }
+registry: { url: "http://localhost:8081" }
+topics:
+  - { name: a, format: json,        schema: testdata/order.json,        count: 1 }
+  - { name: b, format: json-schema, schema: testdata/order.schema.json, count: 1 }
+  - { name: c, format: avro,        schema: testdata/order.avsc,        count: 1 }
+  - { name: d, format: protobuf,    schema: testdata/order.proto,       count: 1 }
