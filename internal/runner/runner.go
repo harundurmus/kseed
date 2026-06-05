@@ -33,7 +33,11 @@ type Result struct {
 	Topic    string
 	Produced int
 	Errors   int
+	lastErr  error
 }
+
+// Err returns the terminal error for this topic, if any.
+func (r Result) Err() error { return r.lastErr }
 
 func New(s sink.Sink, reg Registry, seed uint64) *Runner {
 	return &Runner{sink: s, reg: reg, seed: seed}
