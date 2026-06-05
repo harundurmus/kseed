@@ -49,6 +49,9 @@ func (g *Generator) value(f *schema.Field, overrides map[string]config.FieldRule
 		}
 		return arr, nil
 	case schema.KindString:
+		if v := g.inferred(f.Name, f.Format); v != nil {
+			return v, nil
+		}
 		return g.faker.Word(), nil
 	case schema.KindInt:
 		return int64(g.faker.IntRange(0, 1_000_000)), nil
