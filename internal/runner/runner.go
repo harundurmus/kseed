@@ -75,6 +75,10 @@ func (r *Runner) RunTopic(ctx context.Context, t config.Topic) (Result, error) {
 	}
 
 	gen := generator.New(r.seed)
+	kt, err := newKeyTemplate(t.Key)
+	if err != nil {
+		return res, fmt.Errorf("topic %s key template: %w", t.Name, err)
+	}
 	for i := 0; i < t.Count; i++ {
 		if err := ctx.Err(); err != nil {
 			break
@@ -87,7 +91,11 @@ func (r *Runner) RunTopic(ctx context.Context, t config.Topic) (Result, error) {
 		if err != nil {
 			return res, fmt.Errorf("encode for topic %s: %w", t.Name, err)
 		}
-		if err := r.sink.Produce(ctx, t.Name, nil, bytes); err != nil {
+		key, err := kt.render(val)
+		if err != nil {
+			return res, fmt.Errorf("render key for topic %s: %w", t.Name, err)
+		}
+		if err := r.sink.Produce(ctx, t.Name, key, bytes); err != nil {
 			return res, fmt.Errorf("produce to topic %s: %w", t.Name, err)
 		}
 		res.Produced++
