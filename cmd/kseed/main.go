@@ -14,6 +14,7 @@ func main() {
 		Short: "Schema-aware fake data seeder for Kafka",
 	}
 	root.AddCommand(cli.SeedCommand())
+	root.AddCommand(cli.ValidateCommand())
 	if err := root.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
