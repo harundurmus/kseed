@@ -15,6 +15,7 @@ func main() {
 	}
 	root.AddCommand(cli.SeedCommand())
 	root.AddCommand(cli.ValidateCommand())
+	root.AddCommand(cli.InitCommand())
 	if err := root.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		code := 1
