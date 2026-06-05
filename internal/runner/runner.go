@@ -83,7 +83,8 @@ func (r *Runner) RunTopic(ctx context.Context, t config.Topic) (Result, error) {
 	if err != nil {
 		return res, err
 	}
-	for i := 0; i < t.Count; i++ {
+	infinite := t.Count == 0
+	for i := 0; infinite || i < t.Count; i++ {
 		if err := ctx.Err(); err != nil {
 			break
 		}

@@ -76,3 +76,34 @@ func TestRunTopicRoutesKey(t *testing.T) {
 		t.Errorf("expected a non-empty key routed to Produce, got %v", fs.keys)
 	}
 }
+
+func TestRunTopicInfiniteStopsOnCancel(t *testing.T) {
+	dir := t.TempDir()
+	schemaPath := filepath.Join(dir, "e.json")
+	if err := os.WriteFile(schemaPath, []byte(`{"id":1}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	topic := config.Topic{Name: "ev", Format: "json", Schema: schemaPath, Count: 0}
+	fs := &fakeSink{}
+	ctx, cancel := context.WithCancel(context.Background())
+	// cancel after a handful of records
+	go func() {
+		for {
+			fs.mu.Lock()
+			n := len(fs.records)
+			fs.mu.Unlock()
+			if n >= 3 {
+				cancel()
+				return
+			}
+		}
+	}()
+	r := New(fs, nil, 1)
+	res, err := r.RunTopic(ctx, topic)
+	if err != nil {
+		t.Fatalf("RunTopic error: %v", err)
+	}
+	if res.Produced < 3 {
+		t.Errorf("produced = %d, expected at least 3 before cancel", res.Produced)
+	}
+}
