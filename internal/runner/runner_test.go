@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -74,6 +75,31 @@ func TestRunTopicRoutesKey(t *testing.T) {
 	}
 	if len(fs.keys) != 1 || len(fs.keys[0]) == 0 {
 		t.Errorf("expected a non-empty key routed to Produce, got %v", fs.keys)
+	}
+}
+
+func TestDryRunDoesNotProduce(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "s.json")
+	if err := os.WriteFile(p, []byte(`{"id":1}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fs := &fakeSink{}
+	var buf bytes.Buffer
+	r := New(fs, nil, 1).WithDryRun(true)
+	r.out = &buf
+	res, err := r.RunTopic(context.Background(), config.Topic{Name: "t", Format: "json", Schema: p, Count: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Produced != 3 {
+		t.Errorf("produced(dry) = %d, want 3", res.Produced)
+	}
+	if len(fs.records) != 0 {
+		t.Errorf("dry-run produced %d records to sink, want 0", len(fs.records))
+	}
+	if buf.Len() == 0 {
+		t.Error("dry-run wrote nothing to output")
 	}
 }
 
