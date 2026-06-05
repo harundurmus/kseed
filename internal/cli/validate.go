@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	_ "github.com/harundurmus/kseed/internal/parsers/jsonsample"
+	_ "github.com/harundurmus/kseed/internal/parsers/jsonschema"
 )
 
 func ValidateCommand() *cobra.Command {

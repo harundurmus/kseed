@@ -16,6 +16,7 @@ import (
 
 	// register parsers via init()
 	_ "github.com/harundurmus/kseed/internal/parsers/jsonsample"
+	_ "github.com/harundurmus/kseed/internal/parsers/jsonschema"
 )
 
 type Runner struct {
