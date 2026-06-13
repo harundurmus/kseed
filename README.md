@@ -20,6 +20,25 @@ kseed validate seed.yaml   # check config + schemas without touching the broker
 kseed seed seed.yaml       # generate and produce
 ```
 
+## Local demo (Docker)
+
+Try kseed end-to-end on your machine with no real broker. Requires Docker running.
+The script builds kseed from source, starts a single-node Redpanda in Docker,
+seeds JSON, reads a few messages back, then cleans up.
+
+```bash
+./scripts/local-demo.sh         # interactive: asks for topic/count/port (defaults provided)
+./scripts/local-demo.sh -y      # no prompts, use defaults, remove the container at the end
+./scripts/local-demo.sh --keep  # leave Redpanda running afterwards to poke at with rpk
+```
+
+While `--keep` is in effect, inspect the data with:
+
+```bash
+docker exec kseed-local-redpanda rpk topic consume orders --offset start --num 5
+docker rm -f kseed-local-redpanda   # remove it when done
+```
+
 ## Commands
 
 | Command | Description |
