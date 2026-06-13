@@ -9,8 +9,23 @@ import (
 
 const scaffold = `broker:
   brokers: ["localhost:9092"]
+  # Authenticated/encrypted brokers (Confluent Cloud, MSK, ...): uncomment below.
+  # Use ${ENV_VAR} for secrets — they are resolved at load time, never stored.
+  # tls:
+  #   enabled: true
+  #   caFile: ./ca.pem            # optional
+  #   insecureSkipVerify: false
+  # sasl:
+  #   mechanism: plain            # plain | scram-sha-256 | scram-sha-512
+  #   username: ${KAFKA_USER}
+  #   password: ${KAFKA_PASSWORD}
 # registry:
-#   url: "http://localhost:8081"   # required only for avro/protobuf
+#   url: "http://localhost:8081"  # required only for avro/protobuf
+#   # tls: { enabled: true }
+#   # auth:                        # basic OR token, not both
+#   #   username: ${SR_USER}
+#   #   password: ${SR_PASSWORD}
+#   #   token: ${SR_TOKEN}
 topics:
   - name: orders
     format: json                   # json | json-schema | avro | protobuf
