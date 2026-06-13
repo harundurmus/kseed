@@ -70,6 +70,18 @@ func TestValidateAuthValidNoErrors(t *testing.T) {
 	}
 }
 
+func TestValidateRegistryPartialBasicAuth(t *testing.T) {
+	cfg := &Config{
+		Broker:   Broker{Brokers: []string{"localhost:9092"}},
+		Registry: Registry{URL: "http://localhost:8081", Auth: &RegistryAuth{Username: "u"}}, // password missing
+		Topics:   []Topic{{Name: "a", Format: "json", Schema: "x.json"}},
+	}
+	joined := strings.Join(errsToStrings(cfg.Validate()), "\n")
+	if !strings.Contains(joined, "username and password must be set together") {
+		t.Errorf("expected partial-basic-auth error; got:\n%s", joined)
+	}
+}
+
 func TestValidateValidConfigNoErrors(t *testing.T) {
 	min := 1.0
 	cfg := &Config{

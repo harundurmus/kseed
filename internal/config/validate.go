@@ -61,6 +61,9 @@ func (c *Config) Validate() []error {
 		if hasBasic && a.Token != "" {
 			errs = append(errs, fmt.Errorf("registry.auth: use either username/password or token, not both"))
 		}
+		if (a.Username == "") != (a.Password == "") {
+			errs = append(errs, fmt.Errorf("registry.auth: username and password must be set together"))
+		}
 	}
 	return errs
 }
