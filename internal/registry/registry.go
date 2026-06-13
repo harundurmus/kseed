@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/harundurmus/kseed/internal/authconf"
+	"github.com/harundurmus/kseed/internal/config"
 	"github.com/twmb/franz-go/pkg/sr"
 )
 
@@ -16,8 +18,27 @@ type Client struct {
 	cache map[string]int // subject -> schema id
 }
 
-func New(url string) (*Client, error) {
-	cl, err := sr.NewClient(sr.URLs(url))
+// New connects to the schema registry at url with optional TLS and auth.
+func New(url string, tlsCfg *config.TLSConfig, auth *config.RegistryAuth) (*Client, error) {
+	opts := []sr.ClientOpt{sr.URLs(url)}
+
+	tc, err := authconf.BuildTLSConfig(tlsCfg)
+	if err != nil {
+		return nil, err
+	}
+	if tc != nil {
+		opts = append(opts, sr.DialTLSConfig(tc))
+	}
+
+	if auth != nil {
+		if auth.Token != "" {
+			opts = append(opts, sr.BearerToken(auth.Token))
+		} else if auth.Username != "" || auth.Password != "" {
+			opts = append(opts, sr.BasicAuth(auth.Username, auth.Password))
+		}
+	}
+
+	cl, err := sr.NewClient(opts...)
 	if err != nil {
 		return nil, fmt.Errorf("schema registry client (%s): %w", url, err)
 	}

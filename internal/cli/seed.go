@@ -37,7 +37,7 @@ func SeedCommand() *cobra.Command {
 
 			var reg runner.Registry
 			if cfg.Registry.URL != "" {
-				rc, err := registry.New(cfg.Registry.URL)
+				rc, err := registry.New(cfg.Registry.URL, cfg.Registry.TLS, cfg.Registry.Auth)
 				if err != nil {
 					return err
 				}
