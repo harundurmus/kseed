@@ -75,10 +75,8 @@ prompt_inputs() {
   fi
   local ans
   read -r -p "Topic name [$DEFAULT_TOPIC]: " ans
-  # shellcheck disable=SC2034
   TOPIC="${ans:-$DEFAULT_TOPIC}"
   read -r -p "Message count [$DEFAULT_COUNT]: " ans
-  # shellcheck disable=SC2034
   COUNT="${ans:-$DEFAULT_COUNT}"
   read -r -p "Host Kafka port [$DEFAULT_PORT]: " ans; PORT="${ans:-$DEFAULT_PORT}"
 }
@@ -143,6 +141,42 @@ cleanup() {
   esac
 }
 
+gen_workspace() {
+  log "Generating example schema + seed.yaml..."
+  cat > "$TMPDIR_PATH/order.json" <<'EOF'
+{"id": 1, "customerId": "c-1", "amount": 100.0, "currency": "TRY", "status": "NEW", "createdAt": "2024-01-01T00:00:00Z"}
+EOF
+  cat > "$TMPDIR_PATH/seed.yaml" <<EOF
+broker:
+  brokers: ["localhost:${PORT}"]
+topics:
+  - name: ${TOPIC}
+    format: json
+    schema: ${TMPDIR_PATH}/order.json
+    create: true
+    partitions: 1
+    count: ${COUNT}
+    key: "{{ .customerId }}"
+    fields:
+      status:   { oneof: ["NEW", "PAID", "SHIPPED"] }
+      amount:   { faker: price, min: 10, max: 5000 }
+      currency: { const: "TRY" }
+EOF
+}
+
+run_seed() {
+  log "Seeding $COUNT message(s) into topic '$TOPIC'..."
+  "$TMPDIR_PATH/kseed" seed "$TMPDIR_PATH/seed.yaml"
+}
+
+read_back() {
+  log "Reading back up to 5 messages from '$TOPIC'..."
+  local out
+  out="$(docker exec "$CONTAINER_NAME" rpk topic consume "$TOPIC" --offset start --num 5 2>/dev/null || true)"
+  printf '%s\n' "$out"
+  [ -n "$out" ]
+}
+
 main() {
   parse_args "$@"
   cd "$(dirname "$0")/.."
@@ -156,7 +190,14 @@ main() {
   ensure_no_conflict
   start_redpanda
   wait_ready
-  log "Redpanda ready on localhost:$PORT"
+  gen_workspace
+  run_seed
+  if read_back; then
+    ok "Local test passed — produced $COUNT message(s) and read some back from '$TOPIC'"
+  else
+    err "Local test FAILED — no messages were read back from '$TOPIC'"
+    exit 1
+  fi
 }
 
 main "$@"
