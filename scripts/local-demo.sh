@@ -13,6 +13,7 @@ READY_TIMEOUT=60   # seconds to wait for Redpanda health
 ASSUME_YES=0
 KEEP=0
 FORCE_RM=0
+SIGNALED=0
 TMPDIR_PATH=""
 TOPIC=""
 COUNT=""
@@ -85,13 +86,13 @@ prompt_inputs() {
 ensure_no_conflict() {
   docker ps -a --format '{{.Names}}' | grep -qx "$CONTAINER_NAME" || return 0
   if [ "$ASSUME_YES" -eq 1 ] || [ "$FORCE_RM" -eq 1 ]; then
-    docker rm -f "$CONTAINER_NAME" >/dev/null
+    docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1
     return 0
   fi
   local ans
   read -r -p "Container '$CONTAINER_NAME' already exists. Remove it? [Y/n]: " ans
   case "${ans:-Y}" in
-    [Yy]*) docker rm -f "$CONTAINER_NAME" >/dev/null ;;
+    [Yy]*) docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 ;;
     *) err "Aborting; remove or rename the existing container first."; exit 1 ;;
   esac
 }
@@ -129,7 +130,7 @@ cleanup() {
     return 0
   fi
   docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx "$CONTAINER_NAME" || return 0
-  if [ "$ASSUME_YES" -eq 1 ] || [ "$FORCE_RM" -eq 1 ]; then
+  if [ "$ASSUME_YES" -eq 1 ] || [ "$FORCE_RM" -eq 1 ] || [ "$SIGNALED" -eq 1 ]; then
     docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
     log "Removed container '$CONTAINER_NAME'"
     return 0
@@ -148,7 +149,8 @@ main() {
   require_docker
   require_go
   TMPDIR_PATH="$(mktemp -d)"
-  trap cleanup EXIT INT TERM
+  trap 'SIGNALED=1; exit 130' INT TERM
+  trap cleanup EXIT
   build_kseed
   prompt_inputs
   ensure_no_conflict
