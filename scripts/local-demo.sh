@@ -2,21 +2,16 @@
 set -euo pipefail
 
 # --- constants ---
-# shellcheck disable=SC2034  # used in later tasks (container lifecycle)
 CONTAINER_NAME="kseed-local-redpanda"
-# shellcheck disable=SC2034  # used in later tasks (container lifecycle)
 IMAGE="redpandadata/redpanda:latest"
 DEFAULT_TOPIC="orders"
 DEFAULT_COUNT="1000"
 DEFAULT_PORT="9092"
-# shellcheck disable=SC2034  # used in later tasks (container health check)
 READY_TIMEOUT=60   # seconds to wait for Redpanda health
 
 # --- state (set later) ---
 ASSUME_YES=0
-# shellcheck disable=SC2034  # used in later tasks (container teardown)
 KEEP=0
-# shellcheck disable=SC2034  # used in later tasks (container teardown)
 FORCE_RM=0
 TMPDIR_PATH=""
 TOPIC=""
@@ -46,7 +41,6 @@ EOF
 
 parse_args() {
   while [ $# -gt 0 ]; do
-    # shellcheck disable=SC2034  # KEEP/FORCE_RM used in later tasks (container teardown)
     case "$1" in
       -y|--yes)  ASSUME_YES=1 ;;
       --keep)    KEEP=1 ;;
@@ -79,9 +73,73 @@ prompt_inputs() {
     return
   fi
   local ans
-  read -r -p "Topic name [$DEFAULT_TOPIC]: " ans;     TOPIC="${ans:-$DEFAULT_TOPIC}"
-  read -r -p "Message count [$DEFAULT_COUNT]: " ans;  COUNT="${ans:-$DEFAULT_COUNT}"
+  read -r -p "Topic name [$DEFAULT_TOPIC]: " ans
+  # shellcheck disable=SC2034
+  TOPIC="${ans:-$DEFAULT_TOPIC}"
+  read -r -p "Message count [$DEFAULT_COUNT]: " ans
+  # shellcheck disable=SC2034
+  COUNT="${ans:-$DEFAULT_COUNT}"
   read -r -p "Host Kafka port [$DEFAULT_PORT]: " ans; PORT="${ans:-$DEFAULT_PORT}"
+}
+
+ensure_no_conflict() {
+  docker ps -a --format '{{.Names}}' | grep -qx "$CONTAINER_NAME" || return 0
+  if [ "$ASSUME_YES" -eq 1 ] || [ "$FORCE_RM" -eq 1 ]; then
+    docker rm -f "$CONTAINER_NAME" >/dev/null
+    return 0
+  fi
+  local ans
+  read -r -p "Container '$CONTAINER_NAME' already exists. Remove it? [Y/n]: " ans
+  case "${ans:-Y}" in
+    [Yy]*) docker rm -f "$CONTAINER_NAME" >/dev/null ;;
+    *) err "Aborting; remove or rename the existing container first."; exit 1 ;;
+  esac
+}
+
+start_redpanda() {
+  log "Starting Redpanda ($IMAGE) on localhost:$PORT (image is pulled if missing)..."
+  # Advertise localhost:$PORT so the client's follow-up connections (after
+  # metadata) hit the mapped host port, not the in-container 9092.
+  docker run -d --name "$CONTAINER_NAME" \
+    -p "${PORT}:9092" \
+    "$IMAGE" \
+    redpanda start --mode dev-container --smp 1 \
+    --kafka-addr PLAINTEXT://0.0.0.0:9092 \
+    --advertise-kafka-addr "PLAINTEXT://localhost:${PORT}" >/dev/null
+}
+
+wait_ready() {
+  log "Waiting for Redpanda to become healthy (timeout ${READY_TIMEOUT}s)..."
+  local waited=0
+  until docker exec "$CONTAINER_NAME" rpk cluster health 2>/dev/null | grep -qi 'healthy:.*true'; do
+    sleep 2; waited=$((waited + 2))
+    if [ "$waited" -ge "$READY_TIMEOUT" ]; then
+      err "Redpanda did not become healthy within ${READY_TIMEOUT}s. Recent logs:"
+      docker logs --tail 20 "$CONTAINER_NAME" >&2 || true
+      exit 1
+    fi
+  done
+  ok "Redpanda is healthy"
+}
+
+cleanup() {
+  [ -n "$TMPDIR_PATH" ] && rm -rf "$TMPDIR_PATH"
+  if [ "$KEEP" -eq 1 ]; then
+    log "Leaving container '$CONTAINER_NAME' running. Remove it with: docker rm -f $CONTAINER_NAME"
+    return 0
+  fi
+  docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx "$CONTAINER_NAME" || return 0
+  if [ "$ASSUME_YES" -eq 1 ] || [ "$FORCE_RM" -eq 1 ]; then
+    docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
+    log "Removed container '$CONTAINER_NAME'"
+    return 0
+  fi
+  local ans
+  read -r -p "Stop and remove the Redpanda container? [Y/n]: " ans
+  case "${ans:-Y}" in
+    [Yy]*) docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true; log "Removed container '$CONTAINER_NAME'" ;;
+    *) log "Leaving container '$CONTAINER_NAME' running. Remove it with: docker rm -f $CONTAINER_NAME" ;;
+  esac
 }
 
 main() {
@@ -90,10 +148,13 @@ main() {
   require_docker
   require_go
   TMPDIR_PATH="$(mktemp -d)"
-  trap 'rm -rf "$TMPDIR_PATH"' EXIT
+  trap cleanup EXIT INT TERM
   build_kseed
   prompt_inputs
-  log "Inputs: topic=$TOPIC count=$COUNT port=$PORT"
+  ensure_no_conflict
+  start_redpanda
+  wait_ready
+  log "Redpanda ready on localhost:$PORT"
 }
 
 main "$@"
