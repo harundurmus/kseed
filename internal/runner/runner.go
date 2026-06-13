@@ -150,7 +150,7 @@ func (r *Runner) RunTopic(ctx context.Context, t config.Topic) (Result, error) {
 			return res, fmt.Errorf("render key for topic %s: %w", t.Name, err)
 		}
 		if r.dryRun {
-			fmt.Fprintf(r.out, "%s\t%s\t%s\n", t.Name, key, bytes)
+			_, _ = fmt.Fprintf(r.out, "%s\t%s\t%s\n", t.Name, key, bytes)
 			res.Produced++
 			continue
 		}

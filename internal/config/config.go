@@ -108,7 +108,7 @@ func expandEnvValue(v reflect.Value) error {
 			}
 			v.SetString(s)
 		}
-	case reflect.Ptr:
+	case reflect.Pointer:
 		if !v.IsNil() {
 			return expandEnvValue(v.Elem())
 		}
