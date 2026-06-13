@@ -26,6 +26,12 @@ func SeedCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if problems := cfg.Validate(); len(problems) > 0 {
+				for _, p := range problems {
+					fmt.Fprintf(os.Stderr, "✗ %s\n", p)
+				}
+				return fmt.Errorf("%d config problem(s) found; fix them or run 'kseed validate'", len(problems))
+			}
 			s, err := kafka.New(cfg.Broker.Brokers, cfg.Broker.TLS, cfg.Broker.SASL)
 			if err != nil {
 				return err
