@@ -1,6 +1,7 @@
 package config
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -37,5 +38,56 @@ func TestLoadValid(t *testing.T) {
 func TestLoadMissingFile(t *testing.T) {
 	if _, err := Load("testdata/nope.yaml"); err == nil {
 		t.Error("expected error for missing file")
+	}
+}
+
+func TestLoadAuthBlocks(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "auth.yaml")
+	yaml := `
+broker:
+  brokers: ["localhost:9092"]
+  tls:
+    enabled: true
+    caFile: /tmp/ca.pem
+    insecureSkipVerify: true
+  sasl:
+    mechanism: scram-sha-256
+    username: alice
+    password: s3cret
+registry:
+  url: "http://localhost:8081"
+  tls:
+    enabled: true
+  auth:
+    username: ruser
+    password: rpass
+topics:
+  - name: t
+    format: json
+    schema: x.json
+`
+	if err := os.WriteFile(path, []byte(yaml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Broker.TLS == nil || !cfg.Broker.TLS.Enabled || !cfg.Broker.TLS.InsecureSkipVerify {
+		t.Errorf("broker.tls = %+v", cfg.Broker.TLS)
+	}
+	if cfg.Broker.TLS.CAFile != "/tmp/ca.pem" {
+		t.Errorf("broker.tls.caFile = %q", cfg.Broker.TLS.CAFile)
+	}
+	if cfg.Broker.SASL == nil || cfg.Broker.SASL.Mechanism != "scram-sha-256" ||
+		cfg.Broker.SASL.Username != "alice" || cfg.Broker.SASL.Password != "s3cret" {
+		t.Errorf("broker.sasl = %+v", cfg.Broker.SASL)
+	}
+	if cfg.Registry.TLS == nil || !cfg.Registry.TLS.Enabled {
+		t.Errorf("registry.tls = %+v", cfg.Registry.TLS)
+	}
+	if cfg.Registry.Auth == nil || cfg.Registry.Auth.Username != "ruser" || cfg.Registry.Auth.Password != "rpass" {
+		t.Errorf("registry.auth = %+v", cfg.Registry.Auth)
 	}
 }

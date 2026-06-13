@@ -16,11 +16,39 @@ type Config struct {
 }
 
 type Broker struct {
-	Brokers []string `yaml:"brokers"`
+	Brokers []string    `yaml:"brokers"`
+	TLS     *TLSConfig  `yaml:"tls"`
+	SASL    *SASLConfig `yaml:"sasl"`
 }
 
 type Registry struct {
-	URL string `yaml:"url"`
+	URL  string        `yaml:"url"`
+	TLS  *TLSConfig    `yaml:"tls"`
+	Auth *RegistryAuth `yaml:"auth"`
+}
+
+// TLSConfig configures an optional TLS connection. Shared by broker and registry.
+type TLSConfig struct {
+	Enabled            bool   `yaml:"enabled"`
+	CAFile             string `yaml:"caFile"`             // optional: verify server cert against this CA
+	CertFile           string `yaml:"certFile"`           // optional: client cert for mTLS (with KeyFile)
+	KeyFile            string `yaml:"keyFile"`            // optional: client key for mTLS (with CertFile)
+	InsecureSkipVerify bool   `yaml:"insecureSkipVerify"` // skip server cert verification (unsafe)
+}
+
+// SASLConfig configures optional SASL authentication to the broker.
+type SASLConfig struct {
+	Mechanism string `yaml:"mechanism"` // plain | scram-sha-256 | scram-sha-512
+	Username  string `yaml:"username"`
+	Password  string `yaml:"password"`
+}
+
+// RegistryAuth configures optional auth to the Schema Registry: HTTP basic
+// (username+password) or a bearer token. Not both.
+type RegistryAuth struct {
+	Username string `yaml:"username"`
+	Password string `yaml:"password"`
+	Token    string `yaml:"token"`
 }
 
 type Topic struct {
