@@ -5,6 +5,9 @@ package config
 import (
 	"fmt"
 	"os"
+	"reflect"
+	"regexp"
+	"strings"
 
 	"github.com/goccy/go-yaml"
 )
@@ -72,6 +75,69 @@ type FieldRule struct {
 	Max   *float64 `yaml:"max"`
 }
 
+var envRef = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
+
+// expandEnvString replaces every ${VAR} with os.Getenv(VAR). Undefined
+// variables are collected and reported as a single error — never silently
+// substituted with empty. Only the ${VAR} form is expanded (not $VAR).
+func expandEnvString(s string) (string, error) {
+	var missing []string
+	out := envRef.ReplaceAllStringFunc(s, func(m string) string {
+		name := envRef.FindStringSubmatch(m)[1]
+		if v, ok := os.LookupEnv(name); ok {
+			return v
+		}
+		missing = append(missing, name)
+		return ""
+	})
+	if len(missing) > 0 {
+		return "", fmt.Errorf("undefined environment variable(s): %s", strings.Join(missing, ", "))
+	}
+	return out, nil
+}
+
+// expandEnvValue walks v recursively and expands ${VAR} refs in every string.
+// v must be settable (pass reflect.ValueOf(&cfg).Elem()).
+func expandEnvValue(v reflect.Value) error {
+	switch v.Kind() {
+	case reflect.String:
+		if v.CanSet() {
+			s, err := expandEnvString(v.String())
+			if err != nil {
+				return err
+			}
+			v.SetString(s)
+		}
+	case reflect.Ptr:
+		if !v.IsNil() {
+			return expandEnvValue(v.Elem())
+		}
+	case reflect.Struct:
+		for i := 0; i < v.NumField(); i++ {
+			if err := expandEnvValue(v.Field(i)); err != nil {
+				return err
+			}
+		}
+	case reflect.Slice, reflect.Array:
+		for i := 0; i < v.Len(); i++ {
+			if err := expandEnvValue(v.Index(i)); err != nil {
+				return err
+			}
+		}
+	case reflect.Map:
+		// map values are not addressable; expand into a copy, then write back.
+		for _, key := range v.MapKeys() {
+			tmp := reflect.New(v.MapIndex(key).Type()).Elem()
+			tmp.Set(v.MapIndex(key))
+			if err := expandEnvValue(tmp); err != nil {
+				return err
+			}
+			v.SetMapIndex(key, tmp)
+		}
+	}
+	return nil
+}
+
 func Load(path string) (*Config, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -80,6 +146,9 @@ func Load(path string) (*Config, error) {
 	var cfg Config
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		return nil, fmt.Errorf("parse config %s: %w", path, err)
+	}
+	if err := expandEnvValue(reflect.ValueOf(&cfg).Elem()); err != nil {
+		return nil, fmt.Errorf("config %s: %w", path, err)
 	}
 	return &cfg, nil
 }

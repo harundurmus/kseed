@@ -41,6 +41,57 @@ func TestLoadMissingFile(t *testing.T) {
 	}
 }
 
+func TestLoadExpandsEnvRefs(t *testing.T) {
+	t.Setenv("KS_TEST_PASS", "fromenv")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "env.yaml")
+	yaml := `
+broker:
+  brokers: ["localhost:9092"]
+  sasl:
+    mechanism: plain
+    username: alice
+    password: ${KS_TEST_PASS}
+topics:
+  - name: t
+    format: json
+    schema: x.json
+`
+	if err := os.WriteFile(path, []byte(yaml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Broker.SASL.Password != "fromenv" {
+		t.Errorf("password = %q, want %q", cfg.Broker.SASL.Password, "fromenv")
+	}
+}
+
+func TestLoadMissingEnvRefErrors(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "env.yaml")
+	yaml := `
+broker:
+  brokers: ["localhost:9092"]
+  sasl:
+    mechanism: plain
+    username: alice
+    password: ${KS_DEFINITELY_UNSET_VAR}
+topics:
+  - name: t
+    format: json
+    schema: x.json
+`
+	if err := os.WriteFile(path, []byte(yaml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(path); err == nil {
+		t.Fatal("expected error for undefined env var")
+	}
+}
+
 func TestLoadAuthBlocks(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "auth.yaml")
