@@ -34,6 +34,42 @@ func errsToStrings(errs []error) []string {
 	return out
 }
 
+func TestValidateAuthRules(t *testing.T) {
+	cfg := &Config{
+		Broker: Broker{
+			Brokers: []string{"localhost:9092"},
+			SASL:    &SASLConfig{Mechanism: "bogus", Username: "", Password: ""}, // bad mechanism + missing creds
+			TLS:     &TLSConfig{Enabled: true, CertFile: "only-cert.pem"},        // key missing
+		},
+		Registry: Registry{
+			URL:  "http://localhost:8081",
+			Auth: &RegistryAuth{Username: "u", Password: "p", Token: "t"}, // basic + token conflict
+		},
+		Topics: []Topic{{Name: "a", Format: "json", Schema: "x.json"}},
+	}
+	joined := strings.Join(errsToStrings(cfg.Validate()), "\n")
+	for _, want := range []string{"mechanism", "username", "keyFile", "token"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("expected an error mentioning %q; got:\n%s", want, joined)
+		}
+	}
+}
+
+func TestValidateAuthValidNoErrors(t *testing.T) {
+	cfg := &Config{
+		Broker: Broker{
+			Brokers: []string{"localhost:9092"},
+			SASL:    &SASLConfig{Mechanism: "plain", Username: "u", Password: "p"},
+			TLS:     &TLSConfig{Enabled: true, CertFile: "c.pem", KeyFile: "k.pem"},
+		},
+		Registry: Registry{URL: "http://localhost:8081", Auth: &RegistryAuth{Token: "t"}},
+		Topics:   []Topic{{Name: "a", Format: "json", Schema: "x.json"}},
+	}
+	if errs := cfg.Validate(); len(errs) != 0 {
+		t.Errorf("expected no errors, got %v", errs)
+	}
+}
+
 func TestValidateValidConfigNoErrors(t *testing.T) {
 	min := 1.0
 	cfg := &Config{

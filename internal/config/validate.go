@@ -6,6 +6,10 @@ var knownFormats = map[string]bool{
 	"json": true, "json-schema": true, "avro": true, "protobuf": true,
 }
 
+var saslMechanisms = map[string]bool{
+	"plain": true, "scram-sha-256": true, "scram-sha-512": true,
+}
+
 // Validate returns all configuration errors at once (not just the first), so a
 // user fixes everything in one pass. It does not touch the network.
 func (c *Config) Validate() []error {
@@ -32,6 +36,30 @@ func (c *Config) Validate() []error {
 		}
 		if t.Count < 0 {
 			errs = append(errs, fmt.Errorf("%s.count: must be >= 0 (0 means infinite)", prefix))
+		}
+	}
+	if s := c.Broker.SASL; s != nil {
+		if !saslMechanisms[s.Mechanism] {
+			errs = append(errs, fmt.Errorf("broker.sasl.mechanism: %q is not supported (plain, scram-sha-256, scram-sha-512)", s.Mechanism))
+		}
+		if s.Username == "" || s.Password == "" {
+			errs = append(errs, fmt.Errorf("broker.sasl: username and password are both required"))
+		}
+	}
+	if t := c.Broker.TLS; t != nil {
+		if (t.CertFile == "") != (t.KeyFile == "") {
+			errs = append(errs, fmt.Errorf("broker.tls: certFile and keyFile must be set together"))
+		}
+	}
+	if t := c.Registry.TLS; t != nil {
+		if (t.CertFile == "") != (t.KeyFile == "") {
+			errs = append(errs, fmt.Errorf("registry.tls: certFile and keyFile must be set together"))
+		}
+	}
+	if a := c.Registry.Auth; a != nil {
+		hasBasic := a.Username != "" || a.Password != ""
+		if hasBasic && a.Token != "" {
+			errs = append(errs, fmt.Errorf("registry.auth: use either username/password or token, not both"))
 		}
 	}
 	return errs
