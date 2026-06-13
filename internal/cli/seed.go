@@ -26,7 +26,7 @@ func SeedCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			s, err := kafka.New(cfg.Broker.Brokers)
+			s, err := kafka.New(cfg.Broker.Brokers, cfg.Broker.TLS, cfg.Broker.SASL)
 			if err != nil {
 				return err
 			}

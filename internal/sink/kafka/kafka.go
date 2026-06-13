@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/harundurmus/kseed/internal/authconf"
+	"github.com/harundurmus/kseed/internal/config"
 	"github.com/twmb/franz-go/pkg/kadm"
 	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
@@ -16,9 +18,27 @@ type Sink struct {
 	admin  *kadm.Client
 }
 
-// New connects to the given brokers.
-func New(brokers []string) (*Sink, error) {
-	cl, err := kgo.NewClient(kgo.SeedBrokers(brokers...))
+// New connects to the given brokers with optional TLS and SASL.
+func New(brokers []string, tlsCfg *config.TLSConfig, saslCfg *config.SASLConfig) (*Sink, error) {
+	opts := []kgo.Opt{kgo.SeedBrokers(brokers...)}
+
+	tc, err := authconf.BuildTLSConfig(tlsCfg)
+	if err != nil {
+		return nil, err
+	}
+	if tc != nil {
+		opts = append(opts, kgo.DialTLSConfig(tc))
+	}
+
+	mech, err := authconf.BuildSASLMechanism(saslCfg)
+	if err != nil {
+		return nil, err
+	}
+	if mech != nil {
+		opts = append(opts, kgo.SASL(mech))
+	}
+
+	cl, err := kgo.NewClient(opts...)
 	if err != nil {
 		return nil, fmt.Errorf("connect to brokers %v: %w", brokers, err)
 	}

@@ -34,7 +34,7 @@ func TestSeedJSONAgainstRedpanda(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s, err := skafka.New([]string{broker})
+	s, err := skafka.New([]string{broker}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
